@@ -5,5 +5,8 @@
   <ItemGroup>
     <!-- xunit.v3 4.0.4 — user-approved dev-only test framework (2026-12-15). -->
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="Npgsql" Version="10.0.4" />
+    <!-- Npgsql 10.0.4 — TEST-ONLY pg driver for the live parity harness (D-W05).
+         NEVER ships in the library: the zero-runtime-dependencies invariant stands. -->
   </ItemGroup>
 </Project>
