@@ -1,0 +1,124 @@
+using System;
+using System.Numerics;
+
+namespace PrimeBrick.Decimal;
+
+public readonly partial struct BigDecimal
+{
+    // ─── division engine — the algorithmically delicate part ─────────────────
+    // Faithful port of the TS reference (ops.ts), verified live against
+    // PostgreSQL 18 digit-for-digit. The semantics mirror select_div_scale:
+    // division never explodes on non-terminating expansions (unlike Java
+    // BigDecimal) — it truncates at the PG-faithful scale and flags periodic.
+
+    /// <summary>Number of base-10 digits of a bigint magnitude.</summary>
+    private static int DigitCount(BigInteger v) =>
+        BigInteger.Abs(v).ToString(System.Globalization.CultureInfo.InvariantCulture).Length;
+
+    /// <summary>
+    /// compare <c>|a.v|/10^a.Scale</c> vs <c>10^(4w)</c> of <c>|a/b|</c> exactly,
+    /// via bigint cross-multiplication: <c>|a|/|b| &gt;= 10^(4w)</c> ⟺
+    /// <c>|a.v| · 10^(b.Scale) &gt;= |b.v| · 10^(a.Scale + 4w)</c>.
+    /// </summary>
+    private static bool QuotientAtLeast(BigInteger ax, int ascale, BigInteger bx, int bscale, int w)
+    {
+        BigInteger lhs = BigInteger.Abs(ax) * Pow10(bscale);
+        int k = ascale + 4 * w;
+        BigInteger rhs = BigInteger.Abs(bx) * (k >= 0 ? Pow10(k) : BigInteger.One);
+        return k >= 0 ? lhs >= rhs : lhs * Pow10(-k) >= rhs;
+    }
+
+    /// <summary>True floor division by 4 — C# integer division truncates toward
+    /// zero, the TS reference uses Math.floor; for negative dividends they differ
+    /// and the starting estimate must never be higher than the true weight.</summary>
+    private static int FloorDiv4(int n)
+    {
+        int q = n / 4;
+        return n % 4 != 0 && n < 0 ? q - 1 : q;
+    }
+
+    /// <summary>
+    /// Exact base-10000 weight of <c>|x / y|</c>'s first significant digit group —
+    /// the <c>qweight</c> PostgreSQL computes in <c>select_div_scale</c>. Starts
+    /// from a digit-count estimate then refines by exact bigint comparison.
+    /// </summary>
+    private static int QuotientWeight(BigDecimal x, BigDecimal y)
+    {
+        int xIntDigits = DigitCount(x.UnscaledValue) - x.Scale; // ~integer digits of |x|
+        int yIntDigits = DigitCount(y.UnscaledValue) - y.Scale;
+        int w = FloorDiv4(xIntDigits - yIntDigits - 1) - 1; // start low, climb
+        while (QuotientAtLeast(x.UnscaledValue, x.Scale, y.UnscaledValue, y.Scale, w + 1))
+        {
+            w++;
+        }
+        return w;
+    }
+
+    /// <summary>
+    /// PostgreSQL-faithful result scale for <c>a / b</c> (mirrors <c>select_div_scale</c>):
+    /// <c>max(16 − 4·qweight, a.Scale, b.Scale)</c> — 16 significant digits minimum.
+    /// Verified live: <c>1/3</c>→20, <c>10/4</c>→16, <c>1.00/8</c>→20, <c>2/1</c>→16, <c>100/3</c>→16.
+    /// </summary>
+    /// <exception cref="DecimalException"><see cref="DecimalErrorCode.DivisionByZero"/>.</exception>
+    public static int PgDivScale(BigDecimal a, BigDecimal b)
+    {
+        if (b.UnscaledValue.IsZero)
+        {
+            throw new DecimalException(DecimalErrorCode.DivisionByZero, "Decimal division by zero");
+        }
+        if (a.UnscaledValue.IsZero)
+        {
+            return Math.Max(a.Scale, b.Scale);
+        }
+        return Math.Max(
+            Math.Max(NumericMinSigDigits - 4 * QuotientWeight(a, b), a.Scale),
+            b.Scale);
+    }
+
+    /// <summary>Minimum significant digits preserved by automatic division scale —
+    /// mirrors PostgreSQL <c>NUMERIC_MIN_SIG_DIGITS</c> (16).</summary>
+    public const int NumericMinSigDigits = 16;
+
+    /// <summary>
+    /// <c>a / b</c> at the PostgreSQL-faithful automatic scale (<see cref="PgDivScale"/>),
+    /// rounded <see cref="RoundingMode.HalfUp"/>. When the true quotient does not terminate
+    /// at that scale the result is flagged <see cref="IsPeriodic"/>.
+    /// </summary>
+    public static BigDecimal Divide(BigDecimal a, BigDecimal b) => Divide(a, b, PgDivScaleOrThrow(a, b), RoundingMode.HalfUp);
+
+    /// <summary><c>a / b</c> at an explicit scale, rounded <see cref="RoundingMode.HalfUp"/>.</summary>
+    public static BigDecimal Divide(BigDecimal a, BigDecimal b, int scale) => Divide(a, b, scale, RoundingMode.HalfUp);
+
+    /// <summary><c>a / b</c> at an explicit scale with explicit rounding.</summary>
+    /// <exception cref="DecimalException"><see cref="DecimalErrorCode.DivisionByZero"/>.</exception>
+    public static BigDecimal Divide(BigDecimal a, BigDecimal b, int scale, RoundingMode mode)
+    {
+        if (b.UnscaledValue.IsZero)
+        {
+            throw new DecimalException(DecimalErrorCode.DivisionByZero, "Decimal division by zero");
+        }
+        // result.v = round( x.v · 10^(y.Scale + scale) / (y.v · 10^x.Scale) )
+        int k = b.Scale + scale - a.Scale;
+        (BigInteger v, bool remainder) = k >= 0
+            ? DivRound(a.UnscaledValue * Pow10(k), b.UnscaledValue, mode)
+            : DivRound(a.UnscaledValue, b.UnscaledValue * Pow10(-k), mode);
+        return new BigDecimal(v, scale, MergePeriodic(a, b) || remainder);
+    }
+
+    private static int PgDivScaleOrThrow(BigDecimal a, BigDecimal b) => PgDivScale(a, b);
+
+    /// <summary><c>a mod b</c> — remainder of truncated division at the common scale.</summary>
+    /// <exception cref="DecimalException"><see cref="DecimalErrorCode.DivisionByZero"/>.</exception>
+    public static BigDecimal Mod(BigDecimal a, BigDecimal b)
+    {
+        if (b.UnscaledValue.IsZero)
+        {
+            throw new DecimalException(DecimalErrorCode.DivisionByZero, "Decimal mod by zero");
+        }
+        int s = Math.Max(a.Scale, b.Scale);
+        return new BigDecimal(
+            ScaleUp(a.UnscaledValue, s - a.Scale) % ScaleUp(b.UnscaledValue, s - b.Scale),
+            s,
+            MergePeriodic(a, b));
+    }
+}
