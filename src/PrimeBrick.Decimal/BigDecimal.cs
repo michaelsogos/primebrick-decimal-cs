@@ -1,5 +1,7 @@
 using System;
+using System.Globalization;
 using System.Numerics;
+using System.Text.RegularExpressions;
 
 namespace PrimeBrick.Decimal;
 
@@ -40,6 +42,12 @@ public readonly struct BigDecimal : IEquatable<BigDecimal>, IComparable<BigDecim
     /// <exception cref="DecimalException"><see cref="DecimalErrorCode.InvalidScale"/> — scale must be a non-negative integer.</exception>
     public BigDecimal(BigInteger unscaledValue, int scale, bool periodic = false)
     {
+        if (scale < 0)
+        {
+            throw new DecimalException(
+                DecimalErrorCode.InvalidScale,
+                $"Decimal scale must be a non-negative integer, got {scale}");
+        }
         UnscaledValue = unscaledValue;
         Scale = scale;
         IsPeriodic = periodic;
@@ -56,6 +64,12 @@ public readonly struct BigDecimal : IEquatable<BigDecimal>, IComparable<BigDecim
 
     // ─── parsing / coercion ─────────────────────────────────────────────────
 
+    // Same grammar as the TS reference: sign, integer part, optional fraction,
+    // optional exponent — nothing else is a decimal string.
+    private static readonly Regex DecimalGrammar = new(
+        @"^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     /// <summary>
     /// Parse a decimal string into unscaled form.
     /// Accepts: <c>"12"</c>, <c>"-0.5"</c>, <c>".5"</c>, <c>"5."</c>, <c>"1.5e3"</c>, <c>"1E-3"</c>, <c>"+4"</c>.
@@ -63,16 +77,83 @@ public readonly struct BigDecimal : IEquatable<BigDecimal>, IComparable<BigDecim
     /// Scale is preserved as written (<c>"1.230"</c> → scale 3). Invariant culture always.
     /// </summary>
     /// <exception cref="DecimalException">InvalidInput / NonFinite.</exception>
-    public static BigDecimal Parse(string input) => throw new NotImplementedException();
+    public static BigDecimal Parse(string input)
+    {
+        if (input is null)
+        {
+            throw new DecimalException(DecimalErrorCode.InvalidInput, "Not a decimal string: null");
+        }
+        string s = input.Trim();
+        if (s.IndexOf("nan", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            s.IndexOf("inf", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            throw new DecimalException(
+                DecimalErrorCode.NonFinite,
+                $"Decimal cannot represent non-finite value: \"{input}\"");
+        }
+        Match m = DecimalGrammar.Match(s);
+        if (!m.Success || (m.Groups[2].Value.Length == 0 && m.Groups[3].Value.Length == 0))
+        {
+            throw new DecimalException(DecimalErrorCode.InvalidInput, $"Not a decimal string: \"{input}\"");
+        }
+
+        string sign = m.Groups[1].Value;
+        string digits = m.Groups[2].Value + m.Groups[3].Value;
+        int scale = m.Groups[3].Value.Length;
+        if (m.Groups[4].Success)
+        {
+            int exp = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
+            scale -= exp;
+            if (scale < 0)
+            {
+                digits += new string('0', -scale);
+                scale = 0;
+            }
+        }
+        if (digits.Length == 0)
+        {
+            throw new DecimalException(DecimalErrorCode.InvalidInput, $"Not a decimal string: \"{input}\"");
+        }
+        BigInteger v = BigInteger.Parse(digits, CultureInfo.InvariantCulture);
+        if (sign == "-")
+        {
+            v = -v;
+        }
+        return new BigDecimal(v, scale);
+    }
 
     /// <summary>Non-throwing parse — <c>false</c> on any input <see cref="Parse"/> would reject.</summary>
-    public static bool TryParse(string input, out BigDecimal result) => throw new NotImplementedException();
+    public static bool TryParse(string input, out BigDecimal result)
+    {
+        try
+        {
+            result = Parse(input);
+            return true;
+        }
+        catch (DecimalException)
+        {
+            result = default;
+            return false;
+        }
+    }
 
     /// <summary>Parse a PostgreSQL <c>numeric</c>/<c>decimal</c> text value — same grammar as <see cref="Parse"/>.</summary>
-    public static BigDecimal FromPG(string input) => throw new NotImplementedException();
+    public static BigDecimal FromPG(string input) => Parse(input);
 
     /// <summary>Parse a wire-form value — tolerates the trailing <c>"…d"</c> self-describing suffix.</summary>
-    public static BigDecimal FromWire(string input) => throw new NotImplementedException();
+    public static BigDecimal FromWire(string input)
+    {
+        if (input is null)
+        {
+            throw new DecimalException(DecimalErrorCode.InvalidInput, "Not a decimal string: null");
+        }
+        string s = input.Trim();
+        if (s.EndsWith("d", StringComparison.Ordinal) || s.EndsWith("D", StringComparison.Ordinal))
+        {
+            s = s.Substring(0, s.Length - 1);
+        }
+        return Parse(s);
+    }
 
     /// <summary>
     /// Coerce a <see cref="double"/> through its shortest round-trip string form, so
@@ -80,27 +161,47 @@ public readonly struct BigDecimal : IEquatable<BigDecimal>, IComparable<BigDecim
     /// <c>"0.30000000000000004"</c>, because the float itself is imprecise.
     /// </summary>
     /// <exception cref="DecimalException"><see cref="DecimalErrorCode.NonFinite"/> — NaN/Infinity are outside the domain.</exception>
-    public static BigDecimal FromNumber(double value) => throw new NotImplementedException();
+    public static BigDecimal FromNumber(double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value))
+        {
+            throw new DecimalException(
+                DecimalErrorCode.NonFinite,
+                $"Decimal cannot represent non-finite number: {value.ToString(CultureInfo.InvariantCulture)}");
+        }
+        return Parse(value.ToString(CultureInfo.InvariantCulture));
+    }
 
     /// <summary>Coerce a <see cref="BigInteger"/> at the given scale (default 0).</summary>
-    public static BigDecimal FromBigInt(BigInteger value, int scale = 0) => throw new NotImplementedException();
+    public static BigDecimal FromBigInt(BigInteger value, int scale = 0) => new(value, scale);
 
     // ─── serialization ──────────────────────────────────────────────────────
 
     /// <summary>Canonical plain decimal string, e.g. <c>-12.3400</c> — scale preserved, invariant culture.</summary>
-    public override string ToString() => throw new NotImplementedException();
+    public override string ToString()
+    {
+        bool neg = UnscaledValue.Sign < 0;
+        string s = BigInteger.Abs(UnscaledValue).ToString(CultureInfo.InvariantCulture);
+        s = s.PadLeft(Scale + 1, '0');
+        if (Scale == 0)
+        {
+            return neg ? "-" + s : s;
+        }
+        string body = s.Substring(0, s.Length - Scale) + "." + s.Substring(s.Length - Scale);
+        return neg ? "-" + body : body;
+    }
 
     /// <summary>PostgreSQL parameter form — plain canonical decimal string, no suffix.</summary>
-    public string ToPG() => throw new NotImplementedException();
+    public string ToPG() => ToString();
 
     /// <summary>
     /// Wire form for ext-json: <c>"12.34d"</c> — a self-describing string so the value
     /// survives naive JSON parsing visibly typed and can be revived by schema-aware hydration.
     /// </summary>
-    public string ToWire() => throw new NotImplementedException();
+    public string ToWire() => ToString() + "d";
 
     /// <summary>Lossy coercion — may round. Use only for display hints, never for math.</summary>
-    public double ToDouble() => throw new NotImplementedException();
+    public double ToDouble() => double.Parse(ToString(), CultureInfo.InvariantCulture);
 
     // ─── scale ops ──────────────────────────────────────────────────────────
 
@@ -183,7 +284,7 @@ public readonly struct BigDecimal : IEquatable<BigDecimal>, IComparable<BigDecim
     public bool Equals(BigDecimal other) => throw new NotImplementedException();
 
     /// <inheritdoc cref="Equals(BigDecimal)"/>
-    public override bool Equals(object? obj) => throw new NotImplementedException();
+    public override bool Equals(object? obj) => obj is BigDecimal other && Equals(other);
 
     /// <summary>Scale-blind hash — consistent with <see cref="Equals(BigDecimal)"/>.</summary>
     public override int GetHashCode() => throw new NotImplementedException();
@@ -199,4 +300,47 @@ public readonly struct BigDecimal : IEquatable<BigDecimal>, IComparable<BigDecim
 
     /// <summary>The numerically larger value (scale-blind comparison).</summary>
     public static BigDecimal Max(BigDecimal a, BigDecimal b) => throw new NotImplementedException();
+
+    // ─── operators — thin idiomatic surface over the static methods ──────────
+    // Division applies the PostgreSQL-faithful automatic scale, exactly like
+    // Divide(a, b): (1/3) is 0.33333333333333333333 and carries IsPeriodic.
+
+    /// <summary>Exact addition — see <see cref="Add"/>.</summary>
+    public static BigDecimal operator +(BigDecimal a, BigDecimal b) => Add(a, b);
+
+    /// <summary>Exact subtraction — see <see cref="Subtract"/>.</summary>
+    public static BigDecimal operator -(BigDecimal a, BigDecimal b) => Subtract(a, b);
+
+    /// <summary>Exact multiplication — see <see cref="Multiply"/>.</summary>
+    public static BigDecimal operator *(BigDecimal a, BigDecimal b) => Multiply(a, b);
+
+    /// <summary>Division at the PostgreSQL-faithful automatic scale — see <see cref="Divide(BigDecimal, BigDecimal)"/>.</summary>
+    public static BigDecimal operator /(BigDecimal a, BigDecimal b) => Divide(a, b);
+
+    /// <summary>Remainder of truncated division at the common scale — see <see cref="Mod"/>.</summary>
+    public static BigDecimal operator %(BigDecimal a, BigDecimal b) => Mod(a, b);
+
+    /// <summary>Sign inversion — see <see cref="Negate"/>.</summary>
+    public static BigDecimal operator -(BigDecimal a) => Negate(a);
+
+    /// <summary>Unary plus — identity.</summary>
+    public static BigDecimal operator +(BigDecimal a) => a;
+
+    /// <summary>Scale-blind numeric equality — see <see cref="Equals(BigDecimal)"/>.</summary>
+    public static bool operator ==(BigDecimal a, BigDecimal b) => a.Equals(b);
+
+    /// <summary>Scale-blind numeric inequality.</summary>
+    public static bool operator !=(BigDecimal a, BigDecimal b) => !a.Equals(b);
+
+    /// <summary>Scale-blind numeric comparison.</summary>
+    public static bool operator <(BigDecimal a, BigDecimal b) => Compare(a, b) < 0;
+
+    /// <summary>Scale-blind numeric comparison.</summary>
+    public static bool operator >(BigDecimal a, BigDecimal b) => Compare(a, b) > 0;
+
+    /// <summary>Scale-blind numeric comparison.</summary>
+    public static bool operator <=(BigDecimal a, BigDecimal b) => Compare(a, b) <= 0;
+
+    /// <summary>Scale-blind numeric comparison.</summary>
+    public static bool operator >=(BigDecimal a, BigDecimal b) => Compare(a, b) >= 0;
 }
