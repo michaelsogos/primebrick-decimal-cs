@@ -45,15 +45,31 @@ before any governed work.
 
 **Documentation language:** English.
 
-## Commands
+## Commands — the dev loop is the container, never the host
+
+**Execution of compiled code on the Windows host is impossible by design**:
+Smart App Control (enforcement) blocks loading unsigned locally-built DLLs —
+every dev machine's own output. SAC is never disabled or weakened: the dev
+loop runs inside the pinned SDK container, which is byte-identical to CI and
+production packaging (dev-container doctrine, W21).
+
+One-time setup:
+
+```bash
+docker build --target dev -t primebrick-decimal-cs:dev .
+docker volume create primebrick-nuget-cache
+```
+
+Canonical loop — run from the repo root (git-bash: the `MSYS_NO_PATHCONV=1`
+prefix is mandatory, MSYS rewrites posix-like `-v` paths):
 
 | action | command |
 |---|---|
-| build | `dotnet build` |
-| test | `dotnet test` |
-| restore (locked) | `dotnet restore --locked-mode` |
-| pack | `dotnet pack -c Release` |
-| gitflow audit | `bun ../primebrick-v3-sdk/tools/gitflow.ts audit` |
+| build | `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache primebrick-decimal-cs:dev dotnet build` |
+| test | `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache primebrick-decimal-cs:dev dotnet test` |
+| restore (locked) | `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache primebrick-decimal-cs:dev dotnet restore --locked-mode` |
+| pack | `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache primebrick-decimal-cs:dev dotnet pack -c Release` |
+| gitflow audit | `bun ../primebrick-v3-sdk/tools/gitflow.ts audit` (host — never compiles .NET code) |
 
 ## GitFlow
 
