@@ -1,0 +1,72 @@
+# AI AGENT INSTRUCTIONS - PrimeBrick.Decimal (.NET)
+
+## Documentation is the contract — code is the proof
+
+- Docs (`AGENTS.md`, `docs/ai/`, `docs/dev-guide/`) are the source of truth for
+  HOW work happens here. Source code is never documentation.
+- Need to know how to do something? Find it in the doc FIRST. Read code only
+  as the prova del 9 — to verify behavior matches the doc.
+- Doc and code disagree? Report the discrepancy — do NOT fix docs silently
+  and do NOT create new files in `docs/` on your own initiative: propose the
+  text, write only after approval.
+
+## Commit cadence — every change turn commits
+
+A turn that modifies files ENDS with a commit, immediately pushed.
+
+- Before every commit: `dotnet build` green AND `dotnet test` green.
+- A green build alone is NEVER "verified" — run the tests and look at the
+  output before claiming verification.
+
+## Repository overview
+
+`PrimeBrick.Decimal` is the **arbitrary-precision base-10 decimal library for
+.NET** — the sibling port of `@primebrick/decimal` (TypeScript), filling the
+BigDecimal gap the BCL never shipped (dotnet/runtime#83907, #118134 closed
+not-planned). PostgreSQL `numeric` parity is the contract: what PG computes,
+this library computes digit-for-digit.
+
+**Hard invariants:**
+
+- **Zero runtime dependencies** — BCL only. This package is a dependency
+  foundation: it must stay clean forever.
+- **PG parity over convenience** — division applies PostgreSQL
+  `select_div_scale` semantics; scale is part of the value; never lose
+  precision silently.
+- **Invariant culture always** — `.` decimal separator in parse/format,
+  never machine culture.
+- **No implicit floating-point conversions** — `double`/`float` enter only
+  through explicit, documented lossy paths.
+- **NaN/Infinity are outside the domain** — construction throws.
+
+**Governing plan** (workspace):
+`primebrick-workspace/ai-plans/arch-polyglot-csharp-decimal.md` — read it
+before any governed work.
+
+**Documentation language:** English.
+
+## Commands
+
+| action | command |
+|---|---|
+| build | `dotnet build` |
+| test | `dotnet test` |
+| restore (locked) | `dotnet restore --locked-mode` |
+| pack | `dotnet pack -c Release` |
+| gitflow audit | `bun ../primebrick-v3-sdk/tools/gitflow.ts audit` |
+
+## GitFlow
+
+This repository follows GitFlow — canonical text in
+`primebrick-v3-sdk/docs/gitflow.md`. Bases are merge-only; work lands on
+`feature/*` branches; closing only via `gitflow finish`.
+
+## Package versioning — FIXED versions only (MANDATORY)
+
+All dependency versions in `Directory.Packages.props` MUST be exact — no
+ranges, no floating. The SDK pin in `global.json` uses
+`rollForward: disable`.
+
+## Further documentation
+
+- `docs/ai/README.md` — AI docs index

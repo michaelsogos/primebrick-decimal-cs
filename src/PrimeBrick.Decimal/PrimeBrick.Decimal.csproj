@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+    <RootNamespace>PrimeBrick.Decimal</RootNamespace>
+    <PackageId>PrimeBrick.Decimal</PackageId>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Arbitrary-precision base-10 decimal arithmetic with PostgreSQL numeric parity — the BigDecimal .NET never shipped.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Authors>Michael Sogos</Authors>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/michaelsogos/primebrick-decimal-cs</RepositoryUrl>
+  </PropertyGroup>
+
+</Project>
