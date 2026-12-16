@@ -77,17 +77,39 @@ public sealed class PgLiveParityTests
     {
         BigDecimal x = BigDecimal.Parse(a);
         BigDecimal y = BigDecimal.Parse(b);
+
+        string pg = await PgCompute($"SELECT ({Literal(a)} {op} {Literal(b)})::text");
+
+        if (op == "/")
+        {
+            // Division is the two-semantics world (user-ratified design 2026-12-16):
+            // PG-mode must match the oracle BYTE-EXACT — that is its contract;
+            // the exact default must be the same NUMBER (scale-blind) and never
+            // carry more scale than PG — the divergence is trailing zeros only.
+            BigDecimal pgMode = BigDecimal.Divide(x, y, DivisionSemantics.PostgreSql);
+            Assert.True(
+                pgMode.ToString() == pg,
+                $"PG-mode {a} / {b}: library='{pgMode.ToString()}' pg='{pg}'");
+
+            BigDecimal exact = x / y;
+            BigDecimal pgValue = BigDecimal.Parse(pg);
+            Assert.True(
+                BigDecimal.Compare(exact, pgValue) == 0,
+                $"exact {a} / {b}: numeric value differs — library='{exact.ToString()}' pg='{pg}'");
+            Assert.True(
+                exact.Scale <= pgValue.Scale,
+                $"exact {a} / {b}: scale {exact.Scale} exceeds PG scale {pgValue.Scale} — the exact mode must never invent precision beyond the oracle");
+            return;
+        }
+
         BigDecimal result = op switch
         {
             "+" => x + y,
             "-" => x - y,
             "*" => x * y,
-            "/" => x / y,
             "%" => BigDecimal.Mod(x, y),
             _ => throw new InvalidOperationException(op),
         };
-
-        string pg = await PgCompute($"SELECT ({Literal(a)} {op} {Literal(b)})::text");
 
         Assert.True(
             result.ToString() == pg,
@@ -140,7 +162,9 @@ public sealed class PgLiveParityTests
     {
         BigDecimal x = BigDecimal.Parse(a);
         BigDecimal y = BigDecimal.Parse(b);
-        BigDecimal result = op == "/" ? x / y : BigDecimal.Mod(x, y);
+        BigDecimal result = op == "/"
+            ? BigDecimal.Divide(x, y, DivisionSemantics.PostgreSql)
+            : BigDecimal.Mod(x, y);
         string pg = await PgCompute($"SELECT ({Literal(a)} {op} {Literal(b)})::text");
 
         Assert.True(

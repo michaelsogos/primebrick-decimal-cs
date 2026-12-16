@@ -8,6 +8,21 @@ on:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+
+    services:
+      # The live PG parity harness oracle (D-W05) — pinned, never floating.
+      postgres:
+        image: postgres:18.4
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,4 +39,6 @@ jobs:
         run: dotnet build --no-restore --configuration Release
 
       - name: Test
+        env:
+          PBD_PG_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=postgres
         run: dotnet test --no-build --configuration Release

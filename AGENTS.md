@@ -71,6 +71,24 @@ prefix is mandatory, MSYS rewrites posix-like `-v` paths):
 | pack | `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache primebrick-decimal-cs:dev dotnet pack -c Release` |
 | gitflow audit | `bun ../primebrick-v3-sdk/tools/gitflow.ts audit` (host — never compiles .NET code) |
 
+## Live PG parity harness (D-W05)
+
+`PgLiveParityTests` compares every operation byte-exact against a real
+PostgreSQL 18 — the database is the oracle, never frozen goldens. The tests
+are **fail-closed**: without `PBD_PG_CONNECTION` they FAIL with instructions,
+never skip silently.
+
+Canonical throwaway oracle (any machine, identical to CI):
+
+```bash
+docker network create primebrick-decimal-test 2>/dev/null
+docker run -d --name primebrick-decimal-pg --network primebrick-decimal-test   -e POSTGRES_PASSWORD=postgres postgres:18.4
+MSYS_NO_PATHCONV=1 docker run --rm --network primebrick-decimal-test   -e PBD_PG_CONNECTION="Host=primebrick-decimal-pg;Username=postgres;Password=postgres;Database=postgres"   -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache   primebrick-decimal-cs:dev dotnet test
+```
+
+In CI the oracle is a `postgres:18.4` service container on localhost — same
+shape, no manual wiring.
+
 ## GitFlow
 
 This repository follows GitFlow — canonical text in
