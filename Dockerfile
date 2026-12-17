@@ -17,3 +17,6 @@ WORKDIR /src
 # dev-loop run reuses one named volume instead of re-downloading the world.
 FROM runtime AS dev
 ENV NUGET_PACKAGES=/nuget-cache
+# unzip — the package-verification script inspects .nupkg archives byte-level
+# (D-W07). Additive tooling, never a runtime concern.
+RUN apt-get update && apt-get install -y --no-install-recommends unzip     && rm -rf /var/lib/apt/lists/*
