@@ -25,7 +25,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6  # sha256 repos require >= 6.0.3 — v4 fails with "mismatched algorithms" (actions/checkout#1843)
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
