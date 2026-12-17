@@ -1,0 +1,10 @@
+# build artifacts — the image carries the toolchain, never build output
+**/bin/
+**/obj/
+TestResults/
+artifacts/
+# git + docs travel outside the image
+.git/
+.github/
+docs/
+*.md

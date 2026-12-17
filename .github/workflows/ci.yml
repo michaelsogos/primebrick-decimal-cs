@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+
+    services:
+      # The live PG parity harness oracle (D-W05) — pinned, never floating.
+      postgres:
+        image: postgres:18.4
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6  # sha256 repos require >= 6.0.3 — v4 fails with "mismatched algorithms" (actions/checkout#1843)
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.404"
+
+      - name: Restore
+        run: dotnet restore --locked-mode
+
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Test
+        env:
+          PBD_PG_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=postgres
+        run: dotnet test --no-build --configuration Release
+
+      # D-W07 — the package is the deliverable: verify its contract byte-level
+      # on every CI run, same script as the dev loop.
+      - name: Verify package
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq unzip
+          bash scripts/verify-package.sh
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: primebrick-decimal-nupkg
+          path: artifacts/pack-verify/*.nupkg
+          retention-days: 14

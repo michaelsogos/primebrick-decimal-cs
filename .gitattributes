@@ -1,0 +1,5 @@
+# LF enforcement — wire-format contracts cannot tolerate newline drift.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

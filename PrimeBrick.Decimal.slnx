@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PrimeBrick.Decimal/PrimeBrick.Decimal.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/PrimeBrick.Decimal.Tests/PrimeBrick.Decimal.Tests.csproj" />
+  </Folder>
+</Solution>

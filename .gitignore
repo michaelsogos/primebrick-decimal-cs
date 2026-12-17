@@ -1,0 +1,13 @@
+# .NET standard ignore
+bin/
+obj/
+out/
+*.user
+*.suo
+.vs/
+TestResults/
+artifacts/
+*.nupkg
+*.snupkg
+project.lock.json
+.nuget/

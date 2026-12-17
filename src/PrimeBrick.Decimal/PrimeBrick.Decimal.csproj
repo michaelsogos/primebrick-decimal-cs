@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+    <RootNamespace>PrimeBrick.Decimal</RootNamespace>
+    <PackageId>PrimeBrick.Decimal</PackageId>
+    <!-- 1.0.0 — ratified by the user at the publish gate 2026-12-17:
+         the public API-stability promise. SemVer from here on. -->
+    <Version>1.0.0</Version>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Arbitrary-precision base-10 decimal arithmetic with PostgreSQL numeric parity — the BigDecimal .NET never shipped.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Authors>Michael Sogos</Authors>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/michaelsogos/primebrick-decimal-cs</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/michaelsogos/primebrick-decimal-cs</PackageProjectUrl>
+    <PackageTags>decimal;bigdecimal;arbitrary-precision;postgresql;numeric;money;financial;exact-arithmetic;bigint</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Copyright>Copyright (c) 2026 Michael Sogos</Copyright>
+
+    <!-- provenance + debugging story (D-W07): deterministic build, symbols
+         package, ALL sources embedded in the PDB — immune to the sha256-repo
+         SourceLink incompatibility by construction (the debugger never needs
+         to reach the repo at all). Reversible when the SDK fix lands. -->
+    <Deterministic>true</Deterministic>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedAllSources>true</EmbedAllSources>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>
