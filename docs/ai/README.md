@@ -3,6 +3,7 @@
 | doc | what it governs |
 |---|---|
 | `../../AGENTS.md` | repo contract: invariants, commands, gitflow, versioning |
+| `integration-contract.md` | fabric consumption contract (D-W08): the three lanes, lenient-FromWire ratification, vector provenance |
 
 The dedicated execution plan lives in the workspace:
 `primebrick-workspace/ai-plans/arch-polyglot-csharp-decimal.md`.
