@@ -42,3 +42,17 @@ jobs:
         env:
           PBD_PG_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=postgres
         run: dotnet test --no-build --configuration Release
+
+      # D-W07 — the package is the deliverable: verify its contract byte-level
+      # on every CI run, same script as the dev loop.
+      - name: Verify package
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq unzip
+          bash scripts/verify-package.sh
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: primebrick-decimal-nupkg
+          path: artifacts/pack-verify/*.nupkg
+          retention-days: 14

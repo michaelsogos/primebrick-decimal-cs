@@ -69,6 +69,7 @@ prefix is mandatory, MSYS rewrites posix-like `-v` paths):
 | test | `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache primebrick-decimal-cs:dev dotnet test` |
 | restore (locked) | `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache primebrick-decimal-cs:dev dotnet restore --locked-mode` |
 | pack | `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache primebrick-decimal-cs:dev dotnet pack -c Release` |
+| verify package (byte-level contract) | `MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/src" -v primebrick-nuget-cache:/nuget-cache primebrick-decimal-cs:dev bash scripts/verify-package.sh` |
 | gitflow audit | `bun ../primebrick-v3-sdk/tools/gitflow.ts audit` (host — never compiles .NET code) |
 
 ## Live PG parity harness (D-W05)
