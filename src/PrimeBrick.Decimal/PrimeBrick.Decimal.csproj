@@ -4,9 +4,9 @@
     <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
     <RootNamespace>PrimeBrick.Decimal</RootNamespace>
     <PackageId>PrimeBrick.Decimal</PackageId>
-    <!-- pre-publish placeholder — the initial-version decision (1.0.0 vs 0.x)
-         belongs to the user-gated publish moment, ledgered in the workspace plan -->
-    <Version>0.1.0</Version>
+    <!-- 1.0.0 — ratified by the user at the publish gate 2026-12-17:
+         the public API-stability promise. SemVer from here on. -->
+    <Version>1.0.0</Version>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Arbitrary-precision base-10 decimal arithmetic with PostgreSQL numeric parity — the BigDecimal .NET never shipped.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
