@@ -24,6 +24,9 @@ namespace PrimeBrick.Decimal;
 /// scale. It propagates through arithmetic — a value derived from an approximated
 /// input stays flagged.
 /// </summary>
+#if NET7_0_OR_GREATER
+[System.Text.Json.Serialization.JsonConverter(typeof(BigDecimalJsonConverter))]
+#endif
 public readonly partial struct BigDecimal : IEquatable<BigDecimal>, IComparable<BigDecimal>
 {
     /// <summary>Unscaled integer: <c>value = UnscaledValue × 10^-Scale</c>.</summary>
@@ -36,7 +39,7 @@ public readonly partial struct BigDecimal : IEquatable<BigDecimal>, IComparable<
     public bool IsPeriodic { get; }
 
     /// <summary>
-    /// Create a value from unscaled form. Prefer <see cref="Parse"/>, <see cref="FromPG(string)"/>,
+    /// Create a value from unscaled form. Prefer <see cref="Parse(string)"/>, <see cref="FromPG(string)"/>,
     /// <see cref="FromNumber"/> or <see cref="FromBigInt"/> at call sites.
     /// </summary>
     /// <exception cref="DecimalException"><see cref="DecimalErrorCode.InvalidScale"/> — scale must be a non-negative integer.</exception>
@@ -122,7 +125,7 @@ public readonly partial struct BigDecimal : IEquatable<BigDecimal>, IComparable<
         return new BigDecimal(v, scale);
     }
 
-    /// <summary>Non-throwing parse — <c>false</c> on any input <see cref="Parse"/> would reject.</summary>
+    /// <summary>Non-throwing parse — <c>false</c> on any input <see cref="Parse(string)"/> would reject.</summary>
     public static bool TryParse(string input, out BigDecimal result)
     {
         try
@@ -137,7 +140,7 @@ public readonly partial struct BigDecimal : IEquatable<BigDecimal>, IComparable<
         }
     }
 
-    /// <summary>Parse a PostgreSQL <c>numeric</c>/<c>decimal</c> text value — same grammar as <see cref="Parse"/>.</summary>
+    /// <summary>Parse a PostgreSQL <c>numeric</c>/<c>decimal</c> text value — same grammar as <see cref="Parse(string)"/>.</summary>
     public static BigDecimal FromPG(string input) => Parse(input);
 
     /// <summary>Parse a wire-form value — tolerates the trailing <c>"…d"</c> self-describing suffix.</summary>
